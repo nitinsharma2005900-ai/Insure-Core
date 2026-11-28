@@ -158,19 +158,20 @@ router.post(
     }
 
     const newRefresh = signRefreshToken(existing.userId);
-    await prisma.$transaction([
-      prisma.refreshToken.update({
-        where: { id: existing.id },
+    await prisma.$transaction(async (tx) => {
+      const consumed = await tx.refreshToken.updateMany({
+        where: { id: existing.id, revokedAt: null, expiresAt: { gt: new Date() } },
         data: { revokedAt: new Date() },
-      }),
-      prisma.refreshToken.create({
+      });
+      if (consumed.count !== 1) throw new AppError(401, 'Refresh token expired or revoked', 'REVOKED_REFRESH');
+      await tx.refreshToken.create({
         data: {
           tokenHash: hashToken(newRefresh),
           userId: existing.userId,
           expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
         },
-      }),
-    ]);
+      });
+    });
 
     const accessToken = signAccessToken({
       userId: existing.user.id,

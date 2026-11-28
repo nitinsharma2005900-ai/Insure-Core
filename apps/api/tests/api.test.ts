@@ -17,6 +17,9 @@ beforeAll(async () => {
     request(app).post('/api/v1/auth/login').send({ email: 'claims@insurecore.demo', password: DEMO_PASS }),
     request(app).post('/api/v1/auth/login').send({ email: 'finance@insurecore.demo', password: DEMO_PASS }),
   ]);
+  expect(pRes.status).toBe(200);
+  expect(cRes.status).toBe(200);
+  expect(fRes.status).toBe(200);
   policyholderToken = pRes.body.accessToken;
   claimsOfficerToken = cRes.body.accessToken;
   financeOfficerToken = fRes.body.accessToken;
@@ -27,6 +30,21 @@ describe('InsureCore API & Assessment 02/04/07/08/12 Verification', () => {
     const res = await request(app).get('/health');
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('ok');
+  });
+
+  it('issues distinct refresh tokens for rapid repeated logins and allows one-time rotation', async () => {
+    const credentials = { email: 'policyholder@insurecore.demo', password: DEMO_PASS };
+    const first = await request(app).post('/api/v1/auth/login').send(credentials);
+    const second = await request(app).post('/api/v1/auth/login').send(credentials);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(first.body.refreshToken).not.toBe(second.body.refreshToken);
+    const responses = await Promise.all([
+      request(app).post('/api/v1/auth/refresh').send({ refreshToken: first.body.refreshToken }),
+      request(app).post('/api/v1/auth/refresh').send({ refreshToken: first.body.refreshToken }),
+    ]);
+    expect(responses.map((res) => res.status).sort()).toEqual([200, 401]);
+    expect(responses.find((res) => res.status === 200)!.body.refreshToken).not.toBe(first.body.refreshToken);
   });
 
   it('enforces RBAC: policyholder cannot access admin audit logs', async () => {

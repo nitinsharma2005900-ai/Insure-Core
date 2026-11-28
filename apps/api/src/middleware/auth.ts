@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import { randomUUID } from 'node:crypto';
 import { Role } from '@prisma/client';
 import { env } from '../config/env';
 import { prisma } from '../lib/prisma';
@@ -21,7 +22,7 @@ export function signAccessToken(user: AuthUser): string {
 }
 
 export function signRefreshToken(userId: string): string {
-  return jwt.sign({ userId }, env.JWT_REFRESH_SECRET, { expiresIn: env.JWT_REFRESH_EXPIRES_IN as any });
+  return jwt.sign({ userId }, env.JWT_REFRESH_SECRET, { expiresIn: env.JWT_REFRESH_EXPIRES_IN as any, jwtid: randomUUID() });
 }
 
 export async function authenticate(req: AuthenticatedRequest, res: Response, next: NextFunction) {
