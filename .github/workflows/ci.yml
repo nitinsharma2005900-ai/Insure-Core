@@ -1,0 +1,76 @@
+name: InsureCore CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  python-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install & Test FastAPI Engine
+        working-directory: services/engine
+        run: |
+          pip install -r requirements.txt
+          pytest -v
+
+  api-and-db:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: insurecore
+          POSTGRES_PASSWORD: insurecore_ci_pass
+          POSTGRES_DB: insurecore
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://insurecore:insurecore_ci_pass@localhost:5432/insurecore?schema=public
+      DIRECT_URL: postgresql://insurecore:insurecore_ci_pass@localhost:5432/insurecore?schema=public
+      JWT_ACCESS_SECRET: ci-access-secret-1234567890
+      JWT_REFRESH_SECRET: ci-refresh-secret-1234567890
+      WEBHOOK_SIGNING_SECRET: ci-webhook-secret-123456
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm --workspace=apps/api run db:generate
+      - run: npx --workspace=apps/api prisma db push
+      - run: npm --workspace=apps/api run db:seed
+      - run: npm --workspace=apps/api run typecheck
+      - run: npm --workspace=apps/api run build
+      - run: npm --workspace=apps/api run test
+
+  frontend-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm --workspace=apps/web run typecheck
+      - run: npm --workspace=apps/web run test
+      - run: npm --workspace=apps/web run build
+
+  security-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm audit --audit-level=high || true

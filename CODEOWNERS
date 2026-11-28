@@ -1,0 +1,4 @@
+* @insurecore-maintainers
+/services/engine/app/rules.py @insurecore-actuarial
+/apps/api/prisma/ @insurecore-db-governance
+/.github/ @insurecore-devops
