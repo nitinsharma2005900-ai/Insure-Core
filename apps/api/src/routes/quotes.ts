@@ -102,6 +102,11 @@ router.post(
       throw new AppError(400, 'customerId is required for agent quote creation', 'MISSING_CUSTOMER');
     }
 
+    if (req.user!.role === Role.AGENT) {
+      const assigned = await prisma.customer.findFirst({ where: { id: customerId, assignedAgentId: req.user!.userId } });
+      if (!assigned) throw new AppError(403, 'Customer is not assigned to this agent', 'FORBIDDEN');
+    }
+
     const activeRule =
       (await prisma.ruleVersion.findFirst({ where: { isActive: true }, orderBy: { effectiveFrom: 'desc' } })) ??
       (await prisma.ruleVersion.findFirst());
@@ -172,7 +177,8 @@ router.post(
     const quote = await prisma.quote.findUnique({ where: { id }, include: { customer: true } });
     if (!quote) throw new AppError(404, 'Quote not found', 'NOT_FOUND');
 
-    if (req.user!.role === Role.POLICYHOLDER && quote.customer.userId !== req.user!.userId) {
+    if ((req.user!.role === Role.POLICYHOLDER && quote.customer.userId !== req.user!.userId) ||
+      (req.user!.role === Role.AGENT && quote.agentId !== req.user!.userId && quote.customer.assignedAgentId !== req.user!.userId)) {
       throw new AppError(403, 'Forbidden', 'FORBIDDEN');
     }
     if (quote.status !== QuoteStatus.DRAFT && quote.status !== QuoteStatus.INFO_REQUESTED) {
@@ -224,7 +230,7 @@ router.post(
           : QuoteStatus.INFO_REQUESTED;
 
     const updated = await prisma.quote.update({
-      where: { id },
+      where: { id, status: QuoteStatus.PENDING_UNDERWRITING },
       data: {
         status: nextStatus,
         underwriterId: req.user!.userId,
@@ -269,7 +275,8 @@ router.get(
       },
     });
     if (!quote) throw new AppError(404, 'Quote not found', 'NOT_FOUND');
-    if (req.user!.role === Role.POLICYHOLDER && quote.customer.userId !== req.user!.userId) {
+    if ((req.user!.role === Role.POLICYHOLDER && quote.customer.userId !== req.user!.userId) ||
+      (req.user!.role === Role.AGENT && quote.agentId !== req.user!.userId && quote.customer.assignedAgentId !== req.user!.userId)) {
       throw new AppError(403, 'Unauthorized to download this quotation', 'FORBIDDEN');
     }
 

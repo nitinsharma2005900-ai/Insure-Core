@@ -67,6 +67,7 @@ router.post(
 
     const existingByIdem = await prisma.settlement.findUnique({ where: { idempotencyKey: body.idempotencyKey } });
     if (existingByIdem) {
+      if (existingByIdem.claimId !== body.claimId) throw new AppError(409, 'Idempotency key already used for a different claim', 'IDEMPOTENCY_CONFLICT');
       return res.status(200).json({ settlement: existingByIdem, idempotentReplay: true });
     }
 
@@ -84,7 +85,10 @@ router.post(
       throw new AppError(400, `Claim must be APPROVED for settlement (currently ${claim.status})`, 'CLAIM_NOT_APPROVED');
     }
 
-    const payoutAmount = claim.eligibleAmount ?? claim.claimedAmount;
+    const payoutAmount = claim.eligibleAmount;
+    if (!payoutAmount || payoutAmount.lte(0)) throw new AppError(400, 'A positive assessed eligible amount is required', 'NO_ELIGIBLE_AMOUNT');
+    const maxPriorPaid = claim.policy.coverageAmount.minus(payoutAmount);
+    if (maxPriorPaid.lt(0)) throw new AppError(409, 'Settlement exceeds policy coverage', 'COVERAGE_LIMIT_EXCEEDED');
     const payoutRef = `SBX-SET-${Date.now()}`;
 
     const settlement = await prisma.$transaction(async (tx) => {
@@ -106,10 +110,11 @@ router.post(
         data: { status: ClaimStatus.SETTLED, version: { increment: 1 } },
       });
 
-      await tx.policy.update({
-        where: { id: claim.policyId },
+      const coverageUpdate = await tx.policy.updateMany({
+        where: { id: claim.policyId, coverageAmount: claim.policy.coverageAmount, totalPaidOut: { lte: maxPriorPaid } },
         data: { totalPaidOut: { increment: payoutAmount } },
       });
+      if (coverageUpdate.count !== 1) throw new AppError(409, 'Remaining policy coverage is insufficient; reassess claim', 'COVERAGE_LIMIT_EXCEEDED');
 
       return created;
     });
@@ -141,6 +146,7 @@ router.post(
 router.get(
   '/:id/pdf',
   authenticate,
+  requireRole(Role.FINANCE_OFFICER, Role.ADMIN, Role.POLICYHOLDER),
   asyncHandler(async (req: AuthenticatedRequest, res) => {
     const id = String(req.params.id);
     const settlement = await prisma.settlement.findUnique({

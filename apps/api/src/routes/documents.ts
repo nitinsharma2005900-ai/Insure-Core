@@ -19,7 +19,7 @@ const ALLOWED_MIME = new Set([
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: 4 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (!ALLOWED_MIME.has(file.mimetype)) {
       cb(new AppError(400, `Unsupported file type: ${file.mimetype}`, 'INVALID_FILE_TYPE'));
@@ -39,10 +39,20 @@ router.post(
     const policyId = req.body.policyId ? String(req.body.policyId) : null;
     const category = req.body.category ? String(req.body.category) : 'EVIDENCE';
 
+    if (!claimId && !policyId) throw new AppError(400, 'A claim or policy is required', 'MISSING_DOCUMENT_PARENT');
+    if (claimId && policyId) throw new AppError(400, 'Provide a claim or policy, not both', 'AMBIGUOUS_DOCUMENT_PARENT');
+
+    if (policyId) {
+      const policy = await prisma.policy.findUnique({ where: { id: policyId }, include: { customer: true } });
+      if (!policy) throw new AppError(404, 'Policy not found', 'NOT_FOUND');
+      if ((req.user!.role === Role.POLICYHOLDER && policy.customer.userId !== req.user!.userId) ||
+          (req.user!.role === Role.AGENT && policy.customer.assignedAgentId !== req.user!.userId)) throw new AppError(403, 'Unauthorized to upload evidence to this policy', 'FORBIDDEN');
+    }
     if (claimId) {
       const claim = await prisma.claim.findUnique({ where: { id: claimId }, include: { customer: true } });
       if (!claim) throw new AppError(404, 'Claim not found', 'NOT_FOUND');
-      if (req.user!.role === Role.POLICYHOLDER && claim.customer.userId !== req.user!.userId) {
+      if ((req.user!.role === Role.POLICYHOLDER && claim.customer.userId !== req.user!.userId) ||
+          (req.user!.role === Role.AGENT && claim.customer.assignedAgentId !== req.user!.userId)) {
         throw new AppError(403, 'Unauthorized to upload evidence to this claim', 'FORBIDDEN');
       }
     }
@@ -111,9 +121,15 @@ router.get(
       }
     }
 
-    const buffer = doc.contentBase64 ? Buffer.from(doc.contentBase64, 'base64') : Buffer.from('Synthetic Document Placeholder');
+    if (req.user!.role === Role.AGENT) {
+      const assignedAgentId = doc.claim?.customer.assignedAgentId ?? doc.policy?.customer.assignedAgentId;
+      if (assignedAgentId !== req.user!.userId) throw new AppError(403, 'Unauthorized to download this document', 'FORBIDDEN');
+    }
+    if (!doc.contentBase64) throw new AppError(404, 'Document content is unavailable', 'DOCUMENT_CONTENT_MISSING');
+    const buffer = Buffer.from(doc.contentBase64, 'base64');
     res.setHeader('Content-Type', doc.mimeType);
-    res.setHeader('Content-Disposition', `attachment; filename="${doc.fileName}"`);
+    res.attachment(doc.fileName);
+    res.setHeader('Content-Type', doc.mimeType);
     res.send(buffer);
   })
 );

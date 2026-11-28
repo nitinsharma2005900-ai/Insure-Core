@@ -82,6 +82,10 @@ router.post(
 
     const existing = await prisma.claim.findUnique({ where: { idempotencyKey: body.idempotencyKey } });
     if (existing) {
+      const customer = await prisma.customer.findUnique({ where: { id: existing.customerId } });
+      if (!customer || (req.user!.role === Role.POLICYHOLDER && customer.userId !== req.user!.userId) ||
+          (req.user!.role === Role.AGENT && customer.assignedAgentId !== req.user!.userId)) throw new AppError(403, 'Forbidden', 'FORBIDDEN');
+      if (existing.policyId !== body.policyId) throw new AppError(409, 'Idempotency key already used for a different policy', 'IDEMPOTENCY_CONFLICT');
       return res.status(200).json({ claim: existing, idempotentReplay: true });
     }
 
@@ -90,12 +94,14 @@ router.post(
       include: { customer: true, product: true },
     });
     if (!policy) throw new AppError(404, 'Policy not found', 'POLICY_NOT_FOUND');
-    if (req.user!.role === Role.POLICYHOLDER && policy.customer.userId !== req.user!.userId) {
+    if ((req.user!.role === Role.POLICYHOLDER && policy.customer.userId !== req.user!.userId) ||
+      (req.user!.role === Role.AGENT && policy.customer.assignedAgentId !== req.user!.userId)) {
       throw new AppError(403, 'Unauthorized to submit a claim on this policy', 'FORBIDDEN');
     }
 
     const incidentDate = new Date(body.incidentDate);
     const incidentYmd = incidentDate.toISOString().slice(0, 10);
+    if (incidentYmd > new Date().toISOString().slice(0, 10)) throw new AppError(400, 'Incident date cannot be in the future', 'FUTURE_INCIDENT');
     const effectiveYmd = policy.effectiveDate.toISOString().slice(0, 10);
     const expiryYmd = policy.expiryDate.toISOString().slice(0, 10);
 
@@ -350,6 +356,9 @@ router.post(
 
     const nextStatus = body.decision === 'APPROVE' ? ClaimStatus.APPROVED : ClaimStatus.REJECTED;
     assertTransition(claim.status, nextStatus);
+    if (nextStatus === ClaimStatus.APPROVED && (!claim.eligibleAmount || claim.eligibleAmount.lte(0))) {
+      throw new AppError(400, 'A positive assessed eligible amount is required before approval', 'NO_ELIGIBLE_AMOUNT');
+    }
 
     const targetVersion = body.expectedVersion ?? claim.version;
 
@@ -401,7 +410,8 @@ router.post(
     const { reason } = z.object({ reason: z.string().min(10) }).parse(req.body);
     const claim = await prisma.claim.findUnique({ where: { id }, include: { customer: true } });
     if (!claim) throw new AppError(404, 'Claim not found', 'NOT_FOUND');
-    if (req.user!.role === Role.POLICYHOLDER && claim.customer.userId !== req.user!.userId) {
+    if ((req.user!.role === Role.POLICYHOLDER && claim.customer.userId !== req.user!.userId) ||
+      (req.user!.role === Role.AGENT && claim.customer.assignedAgentId !== req.user!.userId)) {
       throw new AppError(403, 'Forbidden', 'FORBIDDEN');
     }
     assertTransition(claim.status, ClaimStatus.APPEALED);
@@ -487,7 +497,8 @@ router.get(
       },
     });
     if (!claim) throw new AppError(404, 'Claim not found', 'NOT_FOUND');
-    if (req.user!.role === Role.POLICYHOLDER && claim.customer.userId !== req.user!.userId) {
+    if ((req.user!.role === Role.POLICYHOLDER && claim.customer.userId !== req.user!.userId) ||
+      (req.user!.role === Role.AGENT && claim.customer.assignedAgentId !== req.user!.userId)) {
       throw new AppError(403, 'Unauthorized to download this claim document', 'FORBIDDEN');
     }
 

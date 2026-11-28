@@ -99,6 +99,23 @@ describe('InsureCore API & Assessment 02/04/07/08/12 Verification', () => {
     expect(pdfRes.status).toBe(403);
   });
 
+  it('rejects a replay of another customer’s claim key', async () => {
+    const other = await request(app).post('/api/v1/auth/login').send({ email: 'policyholder2@insurecore.demo', password: DEMO_PASS });
+    const claim = await prisma.claim.findFirst({ where: { idempotencyKey: 'seed-clm-5001' }, include: { customer: { include: { user: true } } } });
+    expect(claim).toBeTruthy();
+    const token = claim!.customer.user.email === 'policyholder2@insurecore.demo' ? policyholderToken : other.body.accessToken;
+    const res = await request(app).post('/api/v1/claims').set('Authorization', `Bearer ${token}`).send({ policyId: claim!.policyId, incidentDate: '2026-01-01', claimedPeril: 'accident', description: 'Regression test claim replay', claimedAmount: 100, idempotencyKey: claim!.idempotencyKey });
+    expect(res.status).toBe(403);
+  });
+
+  it('rejects evidence upload to another customer’s policy', async () => {
+    const other = await request(app).post('/api/v1/auth/login').send({ email: 'policyholder2@insurecore.demo', password: DEMO_PASS });
+    const policy = await prisma.policy.findFirst({ where: { policyNumber: 'POL-2026-8801' } });
+    expect(policy).toBeTruthy();
+    const res = await request(app).post('/api/v1/documents/upload').set('Authorization', `Bearer ${other.body.accessToken}`).field('policyId', policy!.id).attach('file', Buffer.from('test evidence'), { filename: 'test.txt', contentType: 'text/plain' });
+    expect(res.status).toBe(403);
+  });
+
   it('generates valid non-empty PDF policy certificate for authorized policyholder', async () => {
     const pol1 = await prisma.policy.findFirst({ where: { policyNumber: 'POL-2026-8801' } });
     const pdfRes = await request(app)

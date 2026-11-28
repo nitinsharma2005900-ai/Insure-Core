@@ -54,11 +54,12 @@ export function createApp() {
   });
 
   app.get('/metrics', async (_req, res) => {
-    const [users, policies, claims] = await Promise.all([
-      prisma.user.count().catch(() => 0),
-      prisma.policy.count().catch(() => 0),
-      prisma.claim.count().catch(() => 0),
-    ]);
+    let users: number, policies: number, claims: number;
+    try {
+      [users, policies, claims] = await Promise.all([prisma.user.count(), prisma.policy.count(), prisma.claim.count()]);
+    } catch {
+      return res.status(503).json({ error: 'Database metrics temporarily unavailable', code: 'METRICS_UNAVAILABLE' });
+    }
     res.json({
       uptimeSeconds: Math.round(process.uptime()),
       memoryRssMb: Math.round(process.memoryUsage().rss / 1024 / 1024),

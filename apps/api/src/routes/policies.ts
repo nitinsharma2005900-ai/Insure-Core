@@ -59,10 +59,17 @@ router.post(
 
     const existingPayment = await prisma.payment.findUnique({
       where: { idempotencyKey: body.idempotencyKey },
-      include: { policy: true },
+      include: { policy: { include: { customer: true } } },
     });
     if (existingPayment) {
-      return res.status(200).json({ policy: existingPayment.policy, payment: existingPayment, idempotentReplay: true });
+      const customer = existingPayment.policy.customer;
+      if ((req.user!.role === Role.POLICYHOLDER && customer.userId !== req.user!.userId) ||
+          (req.user!.role === Role.AGENT && customer.assignedAgentId !== req.user!.userId)) {
+        throw new AppError(403, 'Forbidden', 'FORBIDDEN');
+      }
+      if (existingPayment.policy.quoteId !== body.quoteId) throw new AppError(409, 'Idempotency key already used for a different quote', 'IDEMPOTENCY_CONFLICT');
+      const { customer: _customer, ...replayPolicy } = existingPayment.policy;
+      return res.status(200).json({ policy: replayPolicy, payment: { ...existingPayment, policy: replayPolicy }, idempotentReplay: true });
     }
 
     const quote = await prisma.quote.findUnique({
@@ -70,7 +77,8 @@ router.post(
       include: { product: true, customer: true },
     });
     if (!quote) throw new AppError(404, 'Quote not found', 'NOT_FOUND');
-    if (req.user!.role === Role.POLICYHOLDER && quote.customer.userId !== req.user!.userId) {
+    if ((req.user!.role === Role.POLICYHOLDER && quote.customer.userId !== req.user!.userId) ||
+      (req.user!.role === Role.AGENT && quote.customer.assignedAgentId !== req.user!.userId)) {
       throw new AppError(403, 'Forbidden', 'FORBIDDEN');
     }
     if (quote.status !== QuoteStatus.APPROVED) {
@@ -78,6 +86,7 @@ router.post(
     }
 
     const now = new Date();
+    if (quote.validUntil < now) throw new AppError(400, 'Quote has expired; request a new quote', 'QUOTE_EXPIRED');
     const effectiveDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     const expiryDate = new Date(effectiveDate);
     expiryDate.setUTCMonth(expiryDate.getUTCMonth() + quote.termMonths);
@@ -85,7 +94,7 @@ router.post(
 
     const result = await prisma.$transaction(async (tx) => {
       const updatedQuote = await tx.quote.update({
-        where: { id: quote.id },
+        where: { id: quote.id, status: QuoteStatus.APPROVED },
         data: { status: QuoteStatus.CONVERTED },
       });
 
@@ -161,7 +170,8 @@ router.post(
 
     const policy = await prisma.policy.findUnique({ where: { id }, include: { customer: true } });
     if (!policy) throw new AppError(404, 'Policy not found', 'NOT_FOUND');
-    if (req.user!.role === Role.POLICYHOLDER && policy.customer.userId !== req.user!.userId) {
+    if ((req.user!.role === Role.POLICYHOLDER && policy.customer.userId !== req.user!.userId) ||
+      (req.user!.role === Role.AGENT && policy.customer.assignedAgentId !== req.user!.userId)) {
       throw new AppError(403, 'Forbidden', 'FORBIDDEN');
     }
 
@@ -196,7 +206,8 @@ router.post(
     const id = String(req.params.id);
     const policy = await prisma.policy.findUnique({ where: { id }, include: { customer: true } });
     if (!policy) throw new AppError(404, 'Policy not found', 'NOT_FOUND');
-    if (req.user!.role === Role.POLICYHOLDER && policy.customer.userId !== req.user!.userId) {
+    if ((req.user!.role === Role.POLICYHOLDER && policy.customer.userId !== req.user!.userId) ||
+      (req.user!.role === Role.AGENT && policy.customer.assignedAgentId !== req.user!.userId)) {
       throw new AppError(403, 'Forbidden', 'FORBIDDEN');
     }
 
@@ -247,7 +258,8 @@ router.get(
       },
     });
     if (!policy) throw new AppError(404, 'Policy not found', 'NOT_FOUND');
-    if (req.user!.role === Role.POLICYHOLDER && policy.customer.userId !== req.user!.userId) {
+    if ((req.user!.role === Role.POLICYHOLDER && policy.customer.userId !== req.user!.userId) ||
+      (req.user!.role === Role.AGENT && policy.customer.assignedAgentId !== req.user!.userId)) {
       throw new AppError(403, 'Unauthorized to access this policy document', 'FORBIDDEN');
     }
 
