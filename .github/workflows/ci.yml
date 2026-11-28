@@ -18,7 +18,7 @@ jobs:
         working-directory: services/engine
         run: |
           pip install -r requirements.txt
-          pytest -v
+          python -m pytest -v
 
   api-and-db:
     runs-on: ubuntu-latest
@@ -37,6 +37,7 @@ jobs:
           --health-retries 5
     env:
       DATABASE_URL: postgresql://insurecore:insurecore_ci_pass@localhost:5432/insurecore?schema=public
+      DATABASE_URL_UNPOOLED: postgresql://insurecore:insurecore_ci_pass@localhost:5432/insurecore?schema=public
       DIRECT_URL: postgresql://insurecore:insurecore_ci_pass@localhost:5432/insurecore?schema=public
       JWT_ACCESS_SECRET: ci-access-secret-1234567890
       JWT_REFRESH_SECRET: ci-refresh-secret-1234567890

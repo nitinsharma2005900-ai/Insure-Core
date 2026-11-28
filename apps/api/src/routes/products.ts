@@ -5,12 +5,14 @@ import { prisma } from '../lib/prisma';
 import { authenticate, AuthenticatedRequest, requireRole } from '../middleware/auth';
 import { AppError, asyncHandler } from '../middleware/error';
 import { recordAuditLog } from '../lib/audit';
+import { ensureBootstrapSeed } from '../lib/bootstrapSeed';
 
 const router = Router();
 
 router.get(
   '/',
   asyncHandler(async (req, res) => {
+    await ensureBootstrapSeed();
     const category = req.query.category as ProductCategory | undefined;
     const products = await prisma.insuranceProduct.findMany({
       where: {

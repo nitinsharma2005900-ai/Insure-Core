@@ -9,6 +9,7 @@ import { env } from '../config/env';
 import { authenticate, AuthenticatedRequest, signAccessToken, signRefreshToken } from '../middleware/auth';
 import { AppError, asyncHandler } from '../middleware/error';
 import { recordAuditLog } from '../lib/audit';
+import { ensureBootstrapSeed } from '../lib/bootstrapSeed';
 
 const router = Router();
 
@@ -35,6 +36,7 @@ function hashToken(token: string): string {
 router.post(
   '/register',
   asyncHandler(async (req: AuthenticatedRequest, res) => {
+    await ensureBootstrapSeed();
     const body = registerSchema.parse(req.body);
     const existing = await prisma.user.findUnique({ where: { email: body.email.toLowerCase() } });
     if (existing) {
@@ -96,6 +98,7 @@ router.post(
 router.post(
   '/login',
   asyncHandler(async (req: AuthenticatedRequest, res) => {
+    await ensureBootstrapSeed();
     const body = loginSchema.parse(req.body);
     const user = await prisma.user.findUnique({ where: { email: body.email.toLowerCase() } });
     if (!user || !user.isActive) {
