@@ -7,7 +7,7 @@ test.describe('InsureCore End-to-End Verification', () => {
     await page.goto('/');
     await expect(page.getByText('Precision Underwriting.')).toBeVisible();
     await page.getByRole('button', { name: 'Calculate Premium' }).click();
-    await expect(page.getByText('Total Annual Premium')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('Total Annual Premium')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText('v1.1.0', { exact: true })).toBeVisible();
   });
 

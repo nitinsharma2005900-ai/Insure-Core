@@ -18,7 +18,7 @@ test.describe('InsureCore Full End-to-End Business Workflow', () => {
     // 2. Policyholder creates & submits a quote
     await page.getByRole('button', { name: 'Quotes & Underwriting' }).first().click();
     await page.getByRole('button', { name: /Calculate & Submit for Underwriting/i }).click();
-    await expect(page.getByText(/Quote created with deterministic FastAPI rating/i)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/Quote created with deterministic FastAPI rating/i)).toBeVisible({ timeout: 20_000 });
 
     // Sign out
     await page.getByRole('button', { name: 'Sign Out' }).click();

@@ -17,7 +17,7 @@ const envSchema = z.object({
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
   WEBHOOK_SIGNING_SECRET: z.string().default('dev-insurecore-webhook-hmac-secret'),
   ENGINE_URL: z.string().default('http://localhost:8000'),
-  ENGINE_TIMEOUT_MS: z.coerce.number().default(5000),
+  ENGINE_TIMEOUT_MS: z.coerce.number().default(15000),
   GEMINI_API_KEY: z.string().optional().default(''),
   GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
 });
