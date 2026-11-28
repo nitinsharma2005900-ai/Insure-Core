@@ -5,8 +5,9 @@ test.describe('InsureCore Full End-to-End Business Workflow', () => {
     const uniqueEmail = `e2e.user.${Date.now()}@insurecore.demo`;
 
     // 1. Register new Policyholder
-    await page.goto('/login');
+    await page.goto('/login', { waitUntil: 'networkidle' });
     await page.getByRole('button', { name: /Register/i }).click();
+    await expect(page.getByPlaceholder('Jordan Taylor')).toBeVisible({ timeout: 15_000 });
     await page.getByPlaceholder('Jordan Taylor').fill('E2E Test Policyholder');
     await page.getByPlaceholder('name@insurecore.demo').fill(uniqueEmail);
     await page.getByPlaceholder('••••••••••••').fill('StrongPass!2026');
@@ -17,7 +18,9 @@ test.describe('InsureCore Full End-to-End Business Workflow', () => {
 
     // 2. Policyholder creates & submits a quote
     await page.getByRole('button', { name: 'Quotes & Underwriting' }).first().click();
-    await page.getByRole('button', { name: /Calculate & Submit for Underwriting/i }).click();
+    const submitQuoteBtn = page.getByRole('button', { name: /Calculate & Submit for Underwriting/i });
+    await expect(submitQuoteBtn).toBeEnabled({ timeout: 15_000 });
+    await submitQuoteBtn.click();
     await expect(page.getByText(/Quote created with deterministic FastAPI rating/i)).toBeVisible({ timeout: 20_000 });
 
     // Sign out

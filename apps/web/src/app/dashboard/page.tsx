@@ -694,10 +694,10 @@ export default function DashboardPage() {
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-3">
-                    <Button disabled={createQuoteMut.isPending} onClick={() => createQuoteMut.mutate(true)}>
+                    <Button disabled={createQuoteMut.isPending || !quoteProductId} onClick={() => createQuoteMut.mutate(true)}>
                       Calculate & Submit for Underwriting
                     </Button>
-                    <Button variant="outline" disabled={createQuoteMut.isPending} onClick={() => createQuoteMut.mutate(false)}>
+                    <Button variant="outline" disabled={createQuoteMut.isPending || !quoteProductId} onClick={() => createQuoteMut.mutate(false)}>
                       Save as Draft
                     </Button>
                   </div>
