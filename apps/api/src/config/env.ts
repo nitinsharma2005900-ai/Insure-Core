@@ -18,7 +18,9 @@ const envSchema = z.object({
   WEBHOOK_SIGNING_SECRET: z.string().default('dev-insurecore-webhook-hmac-secret'),
   ENGINE_URL: z.string().default('http://localhost:8000'),
   ENGINE_TIMEOUT_MS: z.coerce.number().default(15000),
-  GEMINI_API_KEY: z.string().optional().default(''),
+  // External AI is disabled for the synthetic assessment deployment.
+  // Keep the existing deterministic advisory fallback available without credentials.
+  GEMINI_API_KEY: z.string().optional().transform(() => ''),
   GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
 });
 
